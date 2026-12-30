@@ -52,14 +52,15 @@ Simultaneously, delegating privacy-sensitive workloads to untrusted off-chain wo
 
 To address these gaps, PQC-ZTDCA combines hybrid post-quantum transport security, AMD SEV-SNP hardware attestation, TenSEAL CKKS homomorphic primitives, SnarkJS Groth16 zero-knowledge proofs, and on-chain reputation-weighted staking.
 
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=\linewidth]{figures/fig1_cryptographic_sizes.png}
-\caption{Cryptographic Artifact Sizes: Public Keys and Ciphertexts/Signatures across PQC and Classical Algorithms (Logarithmic Scale).}
-\label{fig:crypto_sizes}
-\end{figure}
-
 \section{System Architecture}
+Figure~\ref{fig:arch_infographic} illustrates the complete five-stage PQC-ZTDCA execution workflow linking client cryptography, cross-chain Solidity contracts, and the AMD SEV-SNP worker enclave.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_arch_infographic.png}
+\caption{End-to-End PQC-ZTDCA Architecture and Verified Protocol Flow across Client SDK, EVM Smart Contracts, Content-Addressed Storage, and the AWS AMD SEV-SNP Worker Enclave.}
+\label{fig:arch_infographic}
+\end{figure*}
 The system decouples client funding, cross-chain event relaying, off-chain confidential execution, and on-chain ZK settlement across five modular components:
 
 \subsection{Architectural Decomposition}
@@ -91,7 +92,14 @@ Manifest authenticity is enforced using FIPS 204 ML-DSA-65~\cite{nist_fips_204} 
 \begin{equation}
 \Sigma = \text{ML-DSA-65.Sign}(sk_{\text{client}}, N_{\text{payload}} \parallel C_{\text{payload}})
 \end{equation}
-The 3,309-byte signature is verified inside the worker enclave before payload decryption.
+The 3,309-byte signature is verified inside the worker enclave before payload decryption. Figure~\ref{fig:crypto_sizes} compares post-quantum key, signature, and ciphertext byte footprints against classical primitives and the 1,184-byte AMD SEV-SNP attestation report.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/fig1_cryptographic_sizes.png}
+\caption{Cryptographic and Hardware Attestation Artifact Sizes: Public Key / \texttt{report\_data} vs.\ Ciphertext, Signature, and Version 5 SEV-SNP Report (Logarithmic Scale).}
+\label{fig:crypto_sizes}
+\end{figure}
 
 \subsection{Hardware Attestation and Identity Binding}
 Worker nodes execute on AMD SEV-SNP confidential hardware~\cite{amd_sev_snp} and request a Version 5 hardware attestation report from the AMD Secure Processor via \texttt{/dev/sev-guest} (\texttt{snpguest report} / \texttt{SNP\_GET\_REPORT} ioctl at VMPL~0). The 64-byte \texttt{report\_data} field binds the worker's ephemeral post-quantum public identity (1,184-byte ML-KEM-768 PK and 32-byte X25519 PK):
@@ -115,6 +123,13 @@ To support encrypted vector arithmetic in confidentiality-preserving client/work
 \begin{equation}
 c_{\text{out}} = c_{\mathbf{x}} \otimes c_{\mathbf{x}} \oplus \text{Encode}(10.0, \Delta)
 \end{equation}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_tee_zk_infographic.png}
+\caption{Dual-Layer Verifiable Trust Infographic: Layer~1 AMD SEV-SNP Hardware Root-of-Trust (\texttt{ARK}$\rightarrow$\texttt{ASVK}$\rightarrow$\texttt{VLEK}) Bound to PQC Public Keys, and Layer~2 Groth16 \texttt{ComputeRelation} Verification on BN128.}
+\label{fig:tee_zk_infographic}
+\end{figure*}
 
 \section{Formal Security Analysis}
 
@@ -171,7 +186,14 @@ Kernel logs confirmed active \texttt{AMD SEV SEV-ES SEV-SNP} at \texttt{VMPL0} w
 \end{itemize}
 
 \subsection{AWS Confidential VM Microbenchmarks}
-Table~\ref{tab:aws_benchmarks} presents the raw latencies measured on the AWS AMD EPYC 7R13 SEV-SNP instance (\texttt{benchmark\_results/aws\_benchmark\_output.txt}) over $N=50$ iterations for PQC/CKKS primitives and $N=15$ CLI iterations for Groth16 proving/verification.
+Table~\ref{tab:aws_benchmarks} and Figure~\ref{fig:cloud_vs_local} compare the raw latencies measured on the AWS AMD EPYC 7R13 SEV-SNP instance (\texttt{benchmark\_results/aws\_benchmark\_output.txt}) against our non-TEE local Intel Core i5-13420H baseline (\texttt{benchmark\_results/raw\_benchmark\_output.txt}) over $N=50$ iterations for PQC/CKKS primitives and $N=15$ CLI iterations for Groth16 proving/verification.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig_cloud_vs_local_latency.png}
+\caption{Empirical Latency Comparison (Log Scale, Mean $\pm$ Std): AWS \texttt{c6a.xlarge} Confidential VM (AMD EPYC 7R13, SEV-SNP Enabled) vs.\ Local Windows Host (Intel Core i5-13420H). All measurements trace to \texttt{aws\_benchmark\_output.txt} and \texttt{raw\_benchmark\_output.txt}.}
+\label{fig:cloud_vs_local}
+\end{figure*}
 
 \begin{table}[htbp]
 \caption{AWS AMD EPYC 7R13 SEV-SNP Microbenchmarks ($N=50$; Groth16 $N=15$)}
@@ -197,7 +219,14 @@ Groth16 Local Verifier (CLI)    & 712.2988 & 10.6880 & 689.6599 & 729.3608 \\
 \end{table}
 
 \subsection{On-Chain Gas Consumption and Adversarial Test Results}
-Smart contracts were compiled with Solidity \texttt{0.8.24} (EVM target \texttt{paris}, optimizer disabled, 60M gas block limit) and profiled using \texttt{hardhat-gas-reporter} (\texttt{benchmark\_results/raw\_gas\_reporter.txt}). All 4 unit and integration tests passed: valid Groth16 proofs pass \texttt{Groth16Verifier.verifyProof} and settle jobs, while tampered outputs or corrupted proof points revert with \texttt{"Invalid Groth16 ZK-SNARK Proof"}.
+Smart contracts were compiled with Solidity \texttt{0.8.24} (EVM target \texttt{paris}, optimizer disabled, 60M gas block limit) and profiled using \texttt{hardhat-gas-reporter} (\texttt{benchmark\_results/raw\_gas\_reporter.txt}). All 4 unit and integration tests passed: valid Groth16 proofs pass \texttt{Groth16Verifier.verifyProof} and settle jobs, while tampered outputs or corrupted proof points revert with \texttt{"Invalid Groth16 ZK-SNARK Proof"}. Figure~\ref{fig:gas_profile} visualizes all 11 contract method invocations alongside the one-time deployment costs.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_verified_gas_profile.png}
+\caption{Verified On-Chain EVM Gas Profile Measured via \texttt{hardhat-gas-reporter} with the SnarkJS-Generated \texttt{Groth16Verifier.sol}: (a)~Transaction Gas per Contract Method and (b)~Contract Deployment Costs (\texttt{benchmark\_results/raw\_gas\_reporter.txt}).}
+\label{fig:gas_profile}
+\end{figure*}
 
 \begin{table}[htbp]
 \caption{Smart Contract EVM Gas Profiling (Solidity 0.8.24, Production Groth16 Verifier)}
