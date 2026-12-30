@@ -118,6 +118,7 @@ def compute():
     result_path = os.path.join(project_root, "mock_fhe_result.json")
     with open(result_path, 'w') as f:
         json.dump({{"fhe_result": result_hex}}, f)
+    print(f"FHE_CKKS_EVAL_OK:bytes={{len(result_hex)//2}},prefix={{result_hex[:32]}}")
 compute()
 """
         test_data = payload_script.encode('utf-8')

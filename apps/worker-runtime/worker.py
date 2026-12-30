@@ -132,7 +132,7 @@ class ConfidentialWorkerNode:
         if is_valid:
             print(f"[Worker] ML-DSA Signature Verified Successfully! (Length: {len(signature)} bytes)")
         else:
-            print("[Worker] WARNING: ML-DSA Signature Verification Failed!")
+            raise RuntimeError("[Worker] FATAL: ML-DSA Signature Verification Failed!")
                 
         print("Compute workload finished successfully.")
         
@@ -191,11 +191,10 @@ class ConfidentialWorkerNode:
             print(f"\n--- ENCLAVE EXECUTION OUTPUT ---\n{execution_output}\n--------------------------------\n")
         except subprocess.CalledProcessError as e:
             print(f"[Worker] Payload execution failed with error: {e.stderr}")
-            execution_output = e.stderr.strip()
-            
-        # Clean up the script
-        if os.path.exists(enclave_script_path):
-            os.remove(enclave_script_path)
+            raise RuntimeError(f"Enclave payload execution failed: {e.stderr}")
+        finally:
+            if os.path.exists(enclave_script_path):
+                os.remove(enclave_script_path)
         
         # 5. Produce ZK-SNARK Proof from actual output
         proof_data = zk_prover.generate_groth16_proof(execution_output)
@@ -362,13 +361,18 @@ class ConfidentialWorkerNode:
             # Find the highest job ID currently registered by probing getJobState
             # (In a real app we'd fetch events, but for MVP we just loop starting from 0)
             
+            consecutive_empty = 0
             for job_id in range(100):
                 try:
                     state = self.contract.functions.getJobState(job_id).call()
                     if state == 0:
                         job_info = self.contract.functions.getJob(job_id).call()
                         if job_info[0] == "0x0000000000000000000000000000000000000000":
-                            break
+                            consecutive_empty += 1
+                            if consecutive_empty >= 5:
+                                break
+                            continue
+                    consecutive_empty = 0
                     
                     if state == 1 and job_id not in processed_jobs: # BiddingOpen
                         print(f"\n[Worker] Found Job {job_id} in BiddingOpen state.")
