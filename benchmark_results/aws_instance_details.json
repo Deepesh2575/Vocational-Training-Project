@@ -1,0 +1,13 @@
+{
+    "InstanceId": "i-0b12498f2a4adb23d",
+    "InstanceType": "c6a.xlarge",
+    "State": "running",
+    "PublicIpAddress": "18.226.84.172",
+    "CpuOptions": {
+        "CoreCount": 2,
+        "ThreadsPerCore": 2,
+        "AmdSevSnp": "enabled"
+    },
+    "AvailabilityZone": "us-east-2c",
+    "ImageId": "ami-0be55ff1a61ce4469"
+}

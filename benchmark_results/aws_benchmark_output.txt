@@ -1,0 +1,46 @@
+=== HARDWARE & LIBRARY VERSIONS ===
+Architecture:                            x86_64
+CPU(s):                                  4
+On-line CPU(s) list:                     0-3
+Model name:                              AMD EPYC 7R13 Processor
+Thread(s) per core:                      2
+Core(s) per socket:                      2
+NUMA node0 CPU(s):                       0-3
+Linux ip-172-31-36-33 7.0.0-1021-aws #22~24.04.1-Ubuntu SMP PREEMPT Wed Dec  2 14:32:18 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+v18.19.1
+snpguest 0.12.0
+rustc 1.101.0 (4fe83d837 2026-12-22)
+Name: crypto-pqc
+Version: 0.1.0
+Name: tenseal
+Version: 0.3.18
+Name: cryptography
+Version: 51.0.1
+Name: web3
+Version: 8.0.0
+/usr/local/lib
+└── snarkjs@0.8.1
+
+
+===========================================================================
+SYSTEM AND ENVIRONMENT SPECIFICATION
+OS: Linux 7.0.0-1021-aws (x86_64)
+Processor: x86_64
+Python Version: 3.12.3
+TenSEAL Version: 0.3.18
+===========================================================================
+RUNNING RAW CRYPTOGRAPHIC, FHE, AND GROTH16 ZK-SNARK BENCHMARKS
+Iterations per primitive: 50
+===========================================================================
+Hybrid Keygen (ML-KEM-768 + X25519): Mean = 0.0806 ms, Std = 0.0980 ms, Min = 0.0505 ms, Max = 0.4467 ms
+Hybrid Encapsulation (Client):       Mean = 0.1573 ms, Std = 0.1025 ms, Min = 0.1098 ms, Max = 0.4453 ms
+Hybrid Decapsulation (Worker):       Mean = 0.1381 ms, Std = 0.1064 ms, Min = 0.0947 ms, Max = 0.4447 ms
+ML-DSA-65 Keygen (FIPS 204):         Mean = 0.3353 ms, Std = 0.1434 ms, Min = 0.2383 ms, Max = 0.8983 ms
+ML-DSA-65 Sign (FIPS 204):           Mean = 0.7753 ms, Std = 0.1092 ms, Min = 0.5678 ms, Max = 0.9284 ms
+ML-DSA-65 Verify (FIPS 204):         Mean = 0.2068 ms, Std = 0.1103 ms, Min = 0.1482 ms, Max = 0.4867 ms
+TenSEAL CKKS Encrypt (4 slots):      Mean = 4.8239 ms, Std = 0.1782 ms, Min = 4.5615 ms, Max = 5.5599 ms
+TenSEAL CKKS Homomorphic Eval:       Mean = 4.2333 ms, Std = 0.2070 ms, Min = 4.1321 ms, Max = 5.4131 ms
+TenSEAL CKKS Decrypt:                Mean = 0.8981 ms, Std = 0.1141 ms, Min = 0.6558 ms, Max = 1.4413 ms
+Groth16 Prover (ComputeRelation):    Mean = 1067.9591 ms, Std = 14.1438 ms, Min = 1047.8022 ms, Max = 1094.4684 ms
+Groth16 Local Verifier:              Mean = 712.2988 ms, Std = 10.6880 ms, Min = 689.6599 ms, Max = 729.3608 ms
+===========================================================================

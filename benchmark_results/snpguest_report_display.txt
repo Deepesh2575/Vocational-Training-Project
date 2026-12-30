@@ -1,0 +1,157 @@
+Attestation Report:
+
+Version:                      5
+
+Guest SVN:                    0
+
+Guest Policy (0x2030000):
+  ABI Major:     0
+  ABI Minor:     0
+  SMT Allowed:   true
+  Migrate MA:    false
+  Debug Allowed: false
+  Single Socket: false
+  CXL Allowed:   false
+  AEX 256 XTS:   false
+  RAPL Allowed:  false
+  Ciphertext hiding: false
+  Page Swap Disable: true
+
+Family ID:
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+
+Image ID:
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+
+VMPL:                         0
+
+Signature Algorithm:          1
+
+Current TCB:
+
+TCB Version:
+  Microcode:   225
+  SNP:         31
+  TEE:         0
+  Boot Loader: 4
+  FMC:         None
+
+Platform Info (39):
+  SMT Enabled:               true
+  TSME Enabled:              true
+  ECC Enabled:               true
+  RAPL Disabled:             false
+  Ciphertext Hiding Enabled: false
+  Alias Check Complete:      true
+  SEV-TIO Enabled:           false
+
+Key Information:
+    author key enabled: false
+    mask chip key:      false
+    signing key:        vlek
+
+Report Data:
+9E B3 58 5E 49 13 22 6A 27 4A DF 81 13 94 F5 F8
+F9 69 A4 B6 2F 55 5F C5 D3 01 44 1D 3A CC 72 D5
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+
+Measurement:
+1D 8E E9 BA E9 6E 2B 88 E7 DA B1 79 EC A3 22 98
+27 F6 58 CB 04 FB E8 14 F5 9B 5F 43 12 ED CB 07
+A7 E9 D9 81 41 B1 52 DB 10 63 37 90 46 C1 BF 5B
+
+Host Data:
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+
+ID Key Digest:
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+
+Author Key Digest:
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+
+Report ID:
+37 36 E4 62 D6 09 C2 D4 4B 8C 0A E2 F6 9C E3 4D
+EF CF C4 3F AD F7 D7 A6 27 A9 B5 BB 7D 6F F0 8B
+
+Report ID Migration Agent:
+FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+
+Reported TCB:
+
+TCB Version:
+  Microcode:   225
+  SNP:         31
+  TEE:         0
+  Boot Loader: 4
+  FMC:         None
+
+CPUID Family ID:              25
+
+CPUID Model ID:               1
+
+CPUID Stepping:               1
+
+Chip ID:
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+
+Committed TCB:
+
+TCB Version:
+  Microcode:   225
+  SNP:         31
+  TEE:         0
+  Boot Loader: 4
+  FMC:         None
+
+Current Version:              1.58.3
+
+Committed Version:            1.58.3
+
+Launch TCB:
+
+TCB Version:
+  Microcode:   225
+  SNP:         31
+  TEE:         0
+  Boot Loader: 4
+  FMC:         None
+
+Launch Mitigation Vector:     4079
+
+Current Mitigation Vector:    4079
+
+Current ETCB:
+
+None
+
+Launch ETCB:
+
+None
+
+Committed ETCB:
+
+None
+
+Signature:
+  R:
+1D DE 78 25 03 F5 F5 C7 05 AA EA A2 69 A1 5B 1F
+90 CB 11 8E 01 47 46 7D 07 E9 DB 5F 48 82 41 4A
+EF 37 2A 4A 9A 63 64 25 90 AB 9E D5 DB CB 42 36
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00
+  S:
+85 1A A8 99 0F C7 CB 76 66 2C 7C 04 8D 95 B6 07
+FB 8F F6 48 CF 6B FF FD 38 EA 8C A9 2C 69 B2 99
+78 2B 76 B2 28 BA 90 B7 60 05 8C F6 8B 98 65 9F
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00

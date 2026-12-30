@@ -1,0 +1,47 @@
+================================================================================
+CONFIDENTIAL WORKER NODE (AMD SEV-SNP HARDWARE EXECUTION)
+================================================================================
+STRICT_TEE mode: true
+[TEE] Detected hardware device: /dev/sev-guest (major=10, minor=263)
+[Worker] Generating In-Memory Identity (ML-KEM-768 + X25519)...
+[Worker] ML-KEM-768 PK length: 1184 bytes (Hex: 75809b8fec5afc3bcafdf330ba23a1e1...)
+[Worker] X25519 PK length: 32 bytes (Hex: c084f1d65377aae0e62a313ffb10b8b97014e5e19fe6617ca782c0c21472b674)
+[Worker] Bound SHA-256(ML-KEM-PK || X25519-PK) into TEE report_data:
+         9eb3585e4913226a274adf811394f5f8f969a4b62f555fc5d301441d3acc72d5
+[TEE] Requesting hardware attestation report from AMD Secure Processor via /dev/sev-guest...
+[TEE] Generated genuine AMD SEV-SNP Attestation Report (1184 bytes).
+
+--- AMD Certificate Chain & Attestation Verification ---
+Reported TCB Boot Loader from certificate matches the attestation report.
+Reported TCB TEE from certificate matches the attestation report.
+Reported TCB SNP from certificate matches the attestation report.
+Reported TCB Microcode from certificate matches the attestation report.
+VEK signed the Attestation Report!
+
+--- Report Integrity & Identity Verification ---
+Expected report_data (SHA256): 9eb3585e4913226a274adf811394f5f8f969a4b62f555fc5d301441d3acc72d5
+Extracted report_data (first 32B): 9eb3585e4913226a274adf811394f5f8f969a4b62f555fc5d301441d3acc72d5
+[PASS] Report data cryptographically binds ML-KEM-768 and X25519 public keys!
+Launch Measurement (SHA-384):  1d8ee9bae96e2b88e7dab179eca3229827f658cb04fbe814f59b5f4312edcb07a7e9d98141b152db1063379046c1bf5b
+[PASS] Launch measurement verified from AMD Secure Processor.
+
+--- [TEE Enclave] Executing Confidential Compute Workload ---
+Input x = 5, salt = 123456789
+Executing integer relation: y = x^2 + 10 = 35
+[ZK] Generating Groth16 ZK-SNARK Proof for ComputeRelation...
+[ZK] Using circuit wasm: /home/ubuntu/project/apps/worker-runtime/circuits/compute_relation_js/compute_relation.wasm
+[ZK] Using proving key: /home/ubuntu/project/apps/worker-runtime/circuits/compute_relation_final.zkey
+[ZK] SnarkJS proof successfully generated!
+     Commitment c_x: 11682332712665016689399508099490907870897339810163272097984845186516381925710
+     Output Hash c_y: 3096472233029396445239009111800494778619301690221715548487885294528613678615
+     Raw Hash: 06d88a8a859841f203aed6147500e91580eceb0a99c5b4b6a5268f1a5c597e17
+[Worker] Groth16 Proof Generated in 1068.06 ms
+Public Inputs:
+  Input Commitment c_x: 11682332712665016689399508099490907870897339810163272097984845186516381925710
+  Output Hash      c_y: 3096472233029396445239009111800494778619301690221715548487885294528613678615
+[Worker] Local snarkjs verification result:
+[32;22m[INFO]  [39;1msnarkJS[0m: OK!
+
+================================================================================
+CONFIDENTIAL WORKER RUN COMPLETED SUCCESSFULLY: ZERO MOCK FALLBACKS
+================================================================================

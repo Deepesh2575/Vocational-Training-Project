@@ -21,236 +21,212 @@
 \begin{document}
 
 \title{Post-Quantum, Zero-Trust Decentralized Compute Architecture (PQC-ZTDCA): A Verifiable, Confidential Off-Chain Platform\\
-\thanks{Empirical data and implementation benchmarked on the reference open-source repository (2026).}
+\thanks{Empirical data, attestation reports, and smart contract gas measurements are archived in \texttt{benchmark\_results/} of the open-source repository (2026).}
 }
 
-\author{\IEEEauthorblockN{Deepesh et al.}
+\author{\IEEEauthorblockN{Deepesh Batra et al.}
 \IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
-\textit{Decentralized Systems and Cryptography Laboratory}\\
-Email: research@institution.edu}
+\textit{Chhattisgarh Swami Vivekanand Technical University (CSVTU)}\\
+Email: deepesh.300012824017@csvtu.ac.in}
 }
 
 \maketitle
 
 \begin{abstract}
-Decentralized physical infrastructure networks (DePIN) and distributed artificial intelligence computing grids increasingly suffer from two structural vulnerabilities: (1) the ``Harvest Now, Decrypt Later'' (HNDL) quantum threat horizon against classical discrete-logarithm and elliptic-curve cryptography, and (2) the absence of zero-trust host confidentiality and execution integrity during off-chain compute. In this paper, we propose the \textbf{Post-Quantum, Zero-Trust Decentralized Compute Architecture (PQC-ZTDCA)}. Our system establishes an end-to-end verifiable off-chain pipeline integrating: (i) a hybrid post-quantum key encapsulation mechanism combining NIST FIPS 203 ML-KEM-768 with classical X25519 ECDH via HKDF-SHA256, alongside NIST FIPS 204 ML-DSA-65 digital signatures for payload provenance; (ii) hardware-enforced confidential computing via AMD SEV-SNP and Intel TDX guest drivers with cryptographic report binding; (iii) homomorphic arithmetic co-processing over encrypted vectors via TenSEAL CKKS; (iv) Groth16 zero-knowledge succinct non-interactive arguments of knowledge (ZK-SNARKs) over the BN128 curve; and (v) a cross-chain smart contract settlement engine featuring a game-theoretic reverse auction with dynamic reputation tracking and automated stake slashing. Empirical benchmarks over 50 iterations demonstrate an off-chain hybrid handshake of $1.56\pm0.53$~ms, TenSEAL CKKS homomorphic evaluation of $4.73\pm1.25$~ms, and an on-chain verification cost of 86,407 to 214,280 gas.
+Decentralized physical infrastructure networks (DePIN) and distributed computing grids face two structural vulnerabilities: (1) the ``Harvest Now, Decrypt Later'' (HNDL) quantum threat against classical discrete-logarithm and elliptic-curve key exchange, and (2) the absence of verifiable host confidentiality and execution integrity during off-chain computation. In this paper, we present and empirically evaluate the \textbf{Post-Quantum, Zero-Trust Decentralized Compute Architecture (PQC-ZTDCA)}. Our implemented system integrates: (i) a hybrid post-quantum key encapsulation mechanism combining NIST FIPS 203 ML-KEM-768 with classical X25519 ECDH via HKDF-SHA256, alongside NIST FIPS 204 ML-DSA-65 digital signatures for payload provenance; (ii) hardware-enforced confidential computing via AMD SEV-SNP (\texttt{/dev/sev-guest}) under strict fail-closed enforcement (\texttt{STRICT\_TEE=true}) with cryptographic binding of the worker's post-quantum public keys into the attestation report; (iii) homomorphic arithmetic evaluation via TenSEAL CKKS; (iv) Groth16 zero-knowledge succinct non-interactive arguments of knowledge (ZK-SNARKs) over BN128 verifying integer computation over Poseidon commitments; and (v) a cross-chain Solidity orchestration and reputation-weighted staking engine. Evaluated on an AWS \texttt{c6a.xlarge} confidential VM (AMD EPYC 7R13, SEV-SNP enabled) and Hardhat (Solidity 0.8.24), PQC-ZTDCA achieves a hybrid key encapsulation latency of $0.16 \pm 0.10$~ms, TenSEAL CKKS evaluation of $4.23 \pm 0.21$~ms, Groth16 proof generation of $1067.96 \pm 14.14$~ms, verified 1,184-byte AMD SEV-SNP attestation signed by the AMD ARK$\rightarrow$ASVK$\rightarrow$VLEK root-of-trust, and an on-chain Groth16 verification cost of 284,914 gas for \texttt{submitProof}.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Post-Quantum Cryptography, ML-KEM-768, ML-DSA-65, Trusted Execution Environments, AMD SEV-SNP, Intel TDX, Groth16, ZK-SNARKs, Homomorphic Encryption, CKKS, Decentralized Compute.
+Post-Quantum Cryptography, ML-KEM-768, ML-DSA-65, Trusted Execution Environments, AMD SEV-SNP, Groth16, ZK-SNARKs, Homomorphic Encryption, CKKS, Decentralized Compute.
 \end{IEEEkeywords}
 
 \section{Introduction}
-Distributed computing paradigms and Web3 physical infrastructure networks rely heavily on classical public-key cryptography (e.g., RSA, ECDSA, and ECDH). However, polynomial-time quantum algorithms, specifically Shor's algorithm~\cite{shor1999polynomial}, render these primitives vulnerable to Cryptanalytically Relevant Quantum Computers (CRQCs). Adversarial entities are currently storing encrypted transmissions under the ``Harvest Now, Decrypt Later'' (HNDL) paradigm to decrypt retroactively when quantum computing matures.
+Distributed computing networks and Web3 physical infrastructure rely heavily on classical public-key cryptography (e.g., RSA, ECDSA, and ECDH). However, polynomial-time quantum algorithms, specifically Shor's algorithm~\cite{shor1999polynomial}, render these discrete-logarithm and factoring primitives vulnerable to Cryptanalytically Relevant Quantum Computers (CRQCs). Adversaries can record encrypted traffic today under the ``Harvest Now, Decrypt Later'' (HNDL) threat model and decrypt it retroactively once quantum capabilities mature.
 
-Simultaneously, delegating privacy-sensitive computations (e.g., healthcare analytics, proprietary deep learning weights) to untrusted decentralized workers introduces critical security risks:
+Simultaneously, delegating privacy-sensitive workloads to untrusted off-chain workers introduces critical security risks:
 \begin{itemize}
-    \item \textbf{Host Memory Snooping:} Node operators with kernel or root privileges can dump DRAM and VRAM to extract proprietary models and sensitive input data.
-    \item \textbf{Unverified State Transitions:} Existing networks verify worker computations via costly multi-node replication ($3\times$--$5\times$), generating significant energy and economic overhead.
-    \item \textbf{Auction Collusion and Free-Riding:} Without bonded collateral and reputation scoring, untrusted nodes can manipulate bidding or drop tasks mid-execution without economic recourse.
+    \item \textbf{Host Memory Snooping:} Untrusted node operators with hypervisor or root privileges can inspect host DRAM to extract sensitive client inputs or session keys.
+    \item \textbf{Unverified Off-Chain Execution:} Verifying off-chain compute via redundant $3\times$--$5\times$ replication wastes compute capacity and fails to catch correlated host compromises without cryptographic proofs.
+    \item \textbf{Auction Free-Riding:} Without bonded collateral, reputation weighting, and automated SLA timeouts, workers can abandon assigned tasks without economic penalty.
 \end{itemize}
 
-To resolve these challenges, we introduce the \textbf{Post-Quantum, Zero-Trust Decentralized Compute Architecture (PQC-ZTDCA)}. PQC-ZTDCA unites lattice-based cryptography, hardware enclaves, zero-knowledge proofs, homomorphic encryption, and cross-chain orchestration into an economically secure, quantum-resistant compute ecosystem.
+To address these gaps, PQC-ZTDCA combines hybrid post-quantum transport security, AMD SEV-SNP hardware attestation, TenSEAL CKKS homomorphic primitives, SnarkJS Groth16 zero-knowledge proofs, and on-chain reputation-weighted staking.
 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\linewidth]{figures/fig1_cryptographic_sizes.png}
-\caption{Cryptographic Artifact Sizes: Asymmetric Public Keys and Ciphertexts/Signatures across PQC and Classical Algorithms (Logarithmic Scale).}
+\caption{Cryptographic Artifact Sizes: Public Keys and Ciphertexts/Signatures across PQC and Classical Algorithms (Logarithmic Scale).}
 \label{fig:crypto_sizes}
 \end{figure}
 
 \section{System Architecture}
-The system decouples client submission, payment escrow, compute execution, and verification across five modular components:
+The system decouples client funding, cross-chain event relaying, off-chain confidential execution, and on-chain ZK settlement across five modular components:
 
 \subsection{Architectural Decomposition}
 \begin{enumerate}
-    \item \textbf{Client Gateway (Chain A):} A non-custodial Solidity smart contract responsible for escrowing client job budgets and emitting cross-chain events.
-    \item \textbf{Cross-Chain Relayer:} A multi-threaded daemon capturing \texttt{CrossChainJobFunded} events and bridging them to the compute execution chain.
-    \item \textbf{Job Orchestrator (Chain B):} The core governance contract managing reverse-auction bidding, hardware validation, collateral staking, and Groth16 proof verification.
-    \item \textbf{Confidential Worker Runtime (TEE):} An isolated node environment executing workloads within encrypted hardware pages (AMD SEV-SNP/Intel TDX) and producing ZK proofs.
-    \item \textbf{Decentralized Storage (IPFS):} A content-addressed storage layer holding encrypted manifests signed with post-quantum lattice signatures.
+    \item \textbf{Client Gateway (Chain A):} A Solidity smart contract (\texttt{ClientGateway.sol}) that escrows job budgets, tracks client-worker payment release, and emits \texttt{CrossChainJobFunded} events.
+    \item \textbf{Cross-Chain Relayer:} A relayer service capturing \texttt{CrossChainJobFunded} and \texttt{CrossChainJobCompleted} events between the gateway and orchestrator contracts.
+    \item \textbf{Job Orchestrator (Chain B):} The governance contract (\texttt{JobOrchestrator.sol}) enforcing minimum hardware capability checks, reputation-weighted stake bidding, encrypted key handoff, SLA failover slashing, and Groth16 proof verification via \texttt{IGroth16Verifier}.
+    \item \textbf{Confidential Worker Runtime (TEE):} A Python runtime backed by compiled Rust cryptography (\texttt{crypto\_pqc}) and hardware SEV-SNP attestation (\texttt{/dev/sev-guest} via \texttt{snpguest} / \texttt{ioctl}) that refuses execution under \texttt{STRICT\_TEE=true} if genuine confidential hardware is absent.
+    \item \textbf{Content-Addressed Storage (IPFS):} Stores encrypted computation manifests signed by the client with ML-DSA-65.
 \end{enumerate}
 
 \section{Cryptographic and Enclave Protocols}
 
 \subsection{Hybrid Post-Quantum Key Encapsulation}
-To guard against quantum attacks while ensuring classical Diffie-Hellman backward security, PQC-ZTDCA deploys a hybrid KEM based on FIPS 203 ML-KEM-768~\cite{nist_fips_203} and X25519~\cite{rfc7748}:
+To resist quantum harvest-now attacks while preserving classical security, PQC-ZTDCA implements a hybrid KEM in Rust (\texttt{pqc\_kyber} + \texttt{x25519-dalek}) combining FIPS 203 ML-KEM-768~\cite{nist_fips_203} and X25519~\cite{rfc7748}:
 \begin{equation}
 (c_{\text{Kyber}}, ss_{\text{Kyber}}) \leftarrow \text{Kyber.Encaps}(pk_{\text{Kyber}})
 \end{equation}
 \begin{equation}
 ss_{\text{X25519}} = \text{X25519}(sk_{\text{client\_e}}, pk_{\text{worker\_X25519}})
 \end{equation}
-The master session key is derived via HKDF-SHA256:
+The 64-byte root session key is derived via HKDF-SHA256:
 \begin{equation}
 \text{RootKey} = \text{HKDF-Expand}(\text{HKDF-Extract}(\text{nil}, ss_{\text{Kyber}} \parallel ss_{\text{X25519}}), \text{``session-root''}, 64)
 \end{equation}
 
 \subsection{Payload Provenance via ML-DSA-65}
-Payload integrity is guaranteed using FIPS 204 ML-DSA-65~\cite{nist_fips_204} over the polynomial quotient ring $\mathcal{R}_q = \mathbb{Z}_q[X]/(X^{256} + 1)$:
+Manifest authenticity is enforced using FIPS 204 ML-DSA-65~\cite{nist_fips_204} signatures over the encrypted payload nonce and ciphertext:
 \begin{equation}
 \Sigma = \text{ML-DSA-65.Sign}(sk_{\text{client}}, N_{\text{payload}} \parallel C_{\text{payload}})
 \end{equation}
-The 3,309-byte signature is validated inside the worker enclave prior to launching compute scripts.
+The 3,309-byte signature is verified inside the worker enclave before payload decryption.
 
-\subsection{Hardware Attestation and Nonce Binding}
-Worker nodes execute within AMD SEV-SNP~\cite{amd_sev_snp} or Intel TDX~\cite{intel_tdx} hardware enclaves. The worker queries the kernel driver via direct ioctl calls:
-\begin{equation}
-\text{ioctl}(/dev/sev-guest, \text{SNP\_GET\_REPORT}, \text{req})
-\end{equation}
-The 64-byte user-data field is cryptographically bound to the worker's post-quantum identity:
+\subsection{Hardware Attestation and Identity Binding}
+Worker nodes execute on AMD SEV-SNP confidential hardware~\cite{amd_sev_snp} and request a Version 5 hardware attestation report from the AMD Secure Processor via \texttt{/dev/sev-guest} (\texttt{snpguest report} / \texttt{SNP\_GET\_REPORT} ioctl at VMPL~0). The 64-byte \texttt{report\_data} field binds the worker's ephemeral post-quantum public identity (1,184-byte ML-KEM-768 PK and 32-byte X25519 PK):
 \begin{equation}
 \text{report\_data} = \mathcal{H}_{\text{SHA256}}(pk_{\text{Kyber}} \parallel pk_{\text{X25519}}) \parallel 0^{32}
 \end{equation}
-This binds the physical hardware execution trace directly to the worker's cryptographic identity, preventing replay attacks.
-
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=\linewidth]{figures/fig2_latency_breakdown.png}
-\caption{Empirical Latency Breakdown Across Architectural Components (Milliseconds, Log Scale).}
-\label{fig:latency}
-\end{figure}
+When \texttt{STRICT\_TEE=true}, the worker aborts with a fatal \texttt{RuntimeError} if neither \texttt{/dev/sev-guest} nor \texttt{/dev/tdx\_guest}~\cite{intel_tdx} is present, eliminating silent mock attestation fallbacks.
 
 \subsection{Verifiable Computation via Groth16}
-State execution is proven using Groth16 ZK-SNARKs~\cite{groth2016size} over the pairing-friendly BN128 elliptic curve ($y^2 \equiv x^3 + 3 \pmod p$). The quadratic arithmetic relation corresponds to the vector polynomial transformation:
+Off-chain computation integrity is proved using a Circom 2.1.9 circuit (\texttt{compute\_relation.circom}) compiled with SnarkJS Groth16~\cite{groth2016size} over the BN128 curve. Given a private integer/fixed-point input $x$ and private blinding randomness $r$, the circuit computes $y = x^2 + 10$ and exposes two public outputs—the Poseidon input commitment $c_x$ and the Poseidon output digest $c_y$:
 \begin{equation}
-y_i = x_i^2 + \text{bias}, \quad \text{aggregateDigest} = \sum_{i=0}^{N-1} y_i
+c_x = \text{Poseidon}(x, r), \quad y = x^2 + 10, \quad c_y = \text{Poseidon}(y)
 \end{equation}
-The on-chain verifier executes the 4-pairing bilinear evaluation:
+On-chain settlement in \texttt{JobOrchestrator.submitProof} invokes the SnarkJS-generated \texttt{Groth16Verifier.sol}, which evaluates the BN128 bilinear pairing equation over public inputs $[c_x, c_y]$:
 \begin{equation}
 e([A]_1, [B]_2) = e([\alpha]_1, [\beta]_2) \cdot e(vk_x, [\gamma]_2) \cdot e([C]_1, [\delta]_2)
 \end{equation}
 
-\subsection{Homomorphic Vector Co-Processing (FHE)}
-Data privacy in multi-tenant pipelines is enforced via TenSEAL CKKS~\cite{ckks2017} with parameters $N = 8192$, coefficient modulus $[60, 40, 40, 60]$, and scaling factor $\Delta = 2^{40}$:
+\subsection{Homomorphic Primitive Co-Processing (FHE)}
+To support encrypted vector arithmetic in confidentiality-preserving client/worker workflows, the platform integrates TenSEAL CKKS~\cite{ckks2017} with polynomial modulus degree $N = 8192$, coefficient modulus bit sizes $[60, 40, 40, 60]$, and scaling factor $\Delta = 2^{40}$:
 \begin{equation}
 c_{\text{out}} = c_{\mathbf{x}} \otimes c_{\mathbf{x}} \oplus \text{Encode}(10.0, \Delta)
 \end{equation}
 
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=\linewidth]{figures/fig3_gas_consumption.png}
-\caption{Smart Contract On-Chain Gas Cost per State Machine Transaction.}
-\label{fig:gas}
-\end{figure}
-
 \section{Formal Security Analysis}
 
 \begin{theorem}[IND-CCA2 Security of Hybrid KEM]
-Under the hardness of the Module Learning with Errors ($\text{M-LWE}_{k,\eta}$) problem in ring $\mathcal{R}_q$ and the Computational Diffie-Hellman ($\text{CDH}$) problem over Curve25519, the hybrid key encapsulation scheme is indistinguishable under adaptive chosen-ciphertext attacks ($\text{IND-CCA2}$) in the quantum random oracle model (QROM).
+Under the hardness of the Module Learning with Errors ($\text{M-LWE}$) problem in lattice dimension $kn = 768$ and the Computational Diffie-Hellman ($\text{CDH}$) problem over Curve25519, the hybrid key encapsulation scheme remains indistinguishable under adaptive chosen-ciphertext attacks ($\text{IND-CCA2}$) in the quantum random oracle model (QROM).
 \end{theorem}
 
 \begin{proof}[Proof Sketch]
-Suppose an adversary $\mathcal{A}$ has a non-negligible advantage $\epsilon$ against the hybrid KEM. By the properties of dual-PRF expansion in HKDF-Extract, $\text{PRK} = \text{HKDF-Extract}(\text{nil}, ss_{\text{Kyber}} \parallel ss_{\text{X25519}})$ remains statistically indistinguishable from uniform if either $ss_{\text{Kyber}}$ or $ss_{\text{X25519}}$ is uniform and secret. If a quantum computer solves discrete logarithms on Curve25519, the confidentiality of the session key reduces to the hardness of finding short vectors in Euclidean lattices via $\text{M-LWE}$, requiring sub-exponential sieve work $2^{0.292\beta + o(\beta)}$ where $\beta \ge 768$, contradicting the hardness of M-LWE.
+By dual-PRF extraction in HKDF-Extract, $\text{PRK} = \text{HKDF-Extract}(\text{nil}, ss_{\text{Kyber}} \parallel ss_{\text{X25519}})$ remains computationally indistinguishable from uniform random as long as at least one component shared secret remains secret and uniform. Even if a CRQC solves Curve25519 discrete logarithms via Shor's algorithm, session confidentiality reduces to breaking ML-KEM-768 under $\text{M-LWE}$.
 \end{proof}
 
-\begin{theorem}[Execution Soundness and Nonce Integrity]
-An untrusted host cannot produce a valid tuple $(quote_{\text{SNP}}, \pi_{\text{Groth16}}, \text{aggregateDigest}')$ for an altered output $\mathbf{y}' \ne \mathbf{y}$ without access to either the AMD PSP private endorsement key $sk_{\text{VCEK}}$ or extracting the toxic waste of the Groth16 CRS.
+\begin{theorem}[Execution Soundness and Attestation Binding]
+An untrusted host cannot forge a valid pair $(quote_{\text{SNP}}, \pi_{\text{Groth16}})$ binding an unauthorized public key or an invalid state transition $(c_x, c_y')$ for $y' \ne x^2 + 10$ without either compromising the AMD Secure Processor endorsement key $sk_{\text{VEK}}$ or breaking the knowledge soundness of Groth16 over BN128.
 \end{theorem}
 
 \begin{proof}[Proof Sketch]
-The AMD SEV-SNP hardware quote contains a digital signature evaluated by the platform hardware security processor over:
-$$\text{measurement} \parallel \text{report\_data}$$
-where $\text{report\_data} = \mathcal{H}(\text{PQC-PK})$. Modifying code inside the enclave changes $\text{measurement}$, which fails verification against the AMD root-of-trust (ARK/ASK). Modifying the compute output invalidates the quadratic constraint system:
-$$\langle \mathbf{A}_i, \mathbf{s} \rangle \cdot \langle \mathbf{B}_i, \mathbf{s} \rangle - \langle \mathbf{C}_i, \mathbf{s} \rangle = 0$$
-which by knowledge soundness of Groth16 requires the adversary to forge discrete logarithms on the BN128 curve with security level $2^{128}$.
+The AMD SEV-SNP report is hardware-signed over the VM's SHA-384 launch measurement and \texttt{report\_data}, verified offline against the AMD Root Key (ARK), AMD SEV Signing Key (ASVK), and Versioned Loaded Endorsement Key (VLEK). Altering the enclave image changes the launch measurement, and substituting an external key invalidates the SHA-256 \texttt{report\_data} check. Independently, Groth16 knowledge soundness enforces the R1CS constraints of \texttt{ComputeRelation} ($c_x = \text{Poseidon}(x, r)$, $y = x^2 + 10$, $c_y = \text{Poseidon}(y)$) up to 128-bit BN128 discrete-logarithm security.
 \end{proof}
 
-\section{Decentralized Orchestration and Game Theory}
+\section{Decentralized Orchestration and Incentives}
 
-\subsection{Multi-Attribute Reverse Auction}
-Workers submit bids comprising compute capacity, collateral stake, and TEE attestation quotes. The orchestrator computes the allocation score:
+\subsection{Capability-Gated, Reputation-Weighted Bidding}
+Workers bidding on a job must satisfy minimum on-chain resource constraints ($\text{CPU} \ge \text{minCpu}$, $\text{GPU} \ge \text{minGpuVram}$, $\text{RAM} \ge \text{minRam}$). In \texttt{JobOrchestrator.assignWinner}, bidders are ranked by reputation-weighted effective stake:
 \begin{equation}
-\text{Score}_i = w_1 \text{Cap}_i + w_2 \text{Rep}_i + w_3 \text{EffectiveStake}_i - w_4 \text{Latency}_i
+\text{EffectiveStake}_i = \text{Stake}_i + \left\lfloor \frac{\text{Stake}_i \cdot \text{Rep}_i}{100} \right\rfloor
 \end{equation}
-\begin{equation}
-\text{EffectiveStake}_i = \text{Stake}_i \cdot \left(1 + \frac{\text{Rep}_i}{100}\right)
-\end{equation}
+Non-winning bidders receive automatic stake refunds upon winner selection.
 
 \subsection{Slashing and Failover Mechanism}
-If an assigned worker fails to submit a valid Groth16 proof within $\Delta t = 5\text{ minutes}$, the failover routine triggers:
+Upon valid Groth16 proof submission, the worker earns $+\text{reputationReward} = +10$ reputation points and reclaims its stake. If an assigned worker fails to submit a valid proof within $\text{failoverTimeout} = 5\text{ minutes}$, \texttt{triggerFailover} enforces:
 \begin{itemize}
-    \item $100\%$ of the worker's bonded stake is slashed and awarded to the client as liquidated damages.
-    \item The worker's reputation score is penalized by $-30$ points.
-    \item The job state resets to \texttt{BiddingOpen} for automated re-auctioning.
+    \item $100\%$ of the worker's bonded stake is slashed and transferred to the client.
+    \item The worker's reputation is penalized by $-\text{reputationPenalty} = -30$ (floored at $0$).
+    \item The job reverts to \texttt{BiddingOpen} for re-auctioning.
 \end{itemize}
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=\linewidth]{figures/fig4_scalability_throughput.png}
-\caption{Decentralized System Scalability: Median (p50), p95, and Tail (p99) Settlement Latency vs. Concurrent Worker Pool Size.}
-\label{fig:scalability}
-\end{figure}
-
-\begin{figure}[htbp]
-\centering
 \includegraphics[width=\linewidth]{figures/fig5_reputation_slashing_dynamics.png}
-\caption{Worker Reputation Trajectories: Honest Worker (+10/job) vs. Adversarial Worker (-30 on SLA breach).}
+\caption{Smart Contract Reputation Trajectories Under \texttt{JobOrchestrator} Parameters: Honest Completion ($+10$) vs.\ SLA Breach Penalty ($-30$).}
 \label{fig:reputation}
-\end{figure}
-
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=\linewidth]{figures/fig6_radar_security_comparison.png}
-\caption{Multi-Dimensional Architectural Security and Governance Comparison Matrix.}
-\label{fig:radar}
 \end{figure}
 
 \section{Empirical Evaluation and Discussion}
 
-\subsection{Empirical Microbenchmarks}
-Table~\ref{tab:benchmarks} summarizes the raw microbenchmarks measured over 50 continuous iterations on our benchmark harness.
+\subsection{Experimental Testbed and Hardware Attestation}
+All confidential runtime and cryptographic benchmarks were executed on an AWS EC2 \texttt{c6a.xlarge} confidential VM (\texttt{i-0b12498f2a4adb23d}, \texttt{us-east-2c}) powered by a 3rd-generation \textbf{AMD EPYC 7R13 Processor} (4 vCPUs, 2 cores/socket, 2 threads/core) with \texttt{AmdSevSnp: enabled} running Ubuntu 24.04 LTS (Linux kernel \texttt{7.0.0-1021-aws}), Rust \texttt{1.101.0}, Python \texttt{3.12.3}, TenSEAL \texttt{0.3.18}, Node.js \texttt{v18.19.1}, SnarkJS \texttt{0.8.1}, and \texttt{snpguest 0.12.0}.
+
+Kernel logs confirmed active \texttt{AMD SEV SEV-ES SEV-SNP} at \texttt{VMPL0} with \texttt{/dev/sev-guest} (\texttt{crw-rw-rw- 1 root root 10, 263}). Under \texttt{STRICT\_TEE=true}, the worker (\texttt{run\_worker\_aws.py}) generated a 1,184-byte Version~5 attestation report (\texttt{report.bin}) binding $\mathcal{H}_{\text{SHA256}}(pk_{\text{Kyber}} \parallel pk_{\text{X25519}})$:
+\begin{itemize}
+    \item \textbf{Bound \texttt{report\_data} (32B SHA-256):} \texttt{9eb3585e4913226a...3acc72d5} (exact byte-for-byte match).
+    \item \textbf{Launch Measurement (SHA-384):} \texttt{1d8ee9bae96e2b88...46c1bf5b}.
+    \item \textbf{Certificate Chain \& TCB Verification:} \texttt{snpguest verify certs} confirmed \texttt{ARK} self-signed $\rightarrow$ \texttt{ASVK} $\rightarrow$ \texttt{VLEK}, and \texttt{snpguest verify attestation} matched Boot Loader (\texttt{4}), TEE (\texttt{0}), SNP (\texttt{31}), and Microcode (\texttt{225}) TCB values with \texttt{VEK signed the Attestation Report!}.
+\end{itemize}
+
+\subsection{AWS Confidential VM Microbenchmarks}
+Table~\ref{tab:aws_benchmarks} presents the raw latencies measured on the AWS AMD EPYC 7R13 SEV-SNP instance (\texttt{benchmark\_results/aws\_benchmark\_output.txt}) over $N=50$ iterations for PQC/CKKS primitives and $N=15$ CLI iterations for Groth16 proving/verification.
 
 \begin{table}[htbp]
-\caption{Empirical Microbenchmark Latencies ($N=50$ Iterations)}
-\label{tab:benchmarks}
+\caption{AWS AMD EPYC 7R13 SEV-SNP Microbenchmarks ($N=50$; Groth16 $N=15$)}
+\label{tab:aws_benchmarks}
 \centering
 \begin{tabular}{lrrrr}
 \toprule
 \textbf{Primitive / Stage} & \textbf{Mean (ms)} & \textbf{Std (ms)} & \textbf{Min (ms)} & \textbf{Max (ms)} \\
 \midrule
-ML-KEM-768 Hybrid Keygen   & 0.9166 & 1.1144 & 0.5538 & 8.5469 \\
-Hybrid Encapsulation (Client) & 1.5608 & 0.5315 & 1.1034 & 4.4700 \\
-Hybrid Decapsulation (Worker) & 1.3582 & 0.2592 & 1.0339 & 1.9595 \\
-ML-DSA-65 Keygen (FIPS 204)  & 19.1211 & 2.9205 & 14.3825 & 27.3449 \\
-ML-DSA-65 Sign (FIPS 204)    & 25.6812 & 7.0177 & 20.1443 & 66.7878 \\
-ML-DSA-65 Verify (FIPS 204)  & 12.7590 & 2.2753 & 10.1014 & 18.5078 \\
-TenSEAL CKKS Encrypt         & 6.2348 & 1.8133 & 5.1362 & 18.2550 \\
-TenSEAL CKKS Eval ($x^2+10$) & 4.7316 & 1.2522 & 3.8385 & 12.5779 \\
-TenSEAL CKKS Decrypt         & 1.5524 & 0.6717 & 1.0462 & 5.6602 \\
+Hybrid Keygen (ML-KEM + X25519) & 0.0806 & 0.0980 & 0.0505 & 0.4467 \\
+Hybrid Encapsulation (Client)   & 0.1573 & 0.1025 & 0.1098 & 0.4453 \\
+Hybrid Decapsulation (Worker)   & 0.1381 & 0.1064 & 0.0947 & 0.4447 \\
+ML-DSA-65 Keygen (FIPS 204)     & 0.3353 & 0.1434 & 0.2383 & 0.8983 \\
+ML-DSA-65 Sign (FIPS 204)       & 0.7753 & 0.1092 & 0.5678 & 0.9284 \\
+ML-DSA-65 Verify (FIPS 204)     & 0.2068 & 0.1103 & 0.1482 & 0.4867 \\
+TenSEAL CKKS Encrypt (4 slots)  & 4.8239 & 0.1782 & 4.5615 & 5.5599 \\
+TenSEAL CKKS Eval ($x^2+10$)    & 4.2333 & 0.2070 & 4.1321 & 5.4131 \\
+TenSEAL CKKS Decrypt            & 0.8981 & 0.1141 & 0.6558 & 1.4413 \\
+Groth16 Prover (ComputeRelation)& 1067.9591 & 14.1438 & 1047.8022 & 1094.4684 \\
+Groth16 Local Verifier (CLI)    & 712.2988 & 10.6880 & 689.6599 & 729.3608 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{On-Chain Gas Consumption Profile}
-Table~\ref{tab:gas} provides the raw EVM gas consumption breakdown measured via \texttt{hardhat-gas-reporter} on Solidity 0.8.24.
+\subsection{On-Chain Gas Consumption and Adversarial Test Results}
+Smart contracts were compiled with Solidity \texttt{0.8.24} (EVM target \texttt{paris}, optimizer disabled, 60M gas block limit) and profiled using \texttt{hardhat-gas-reporter} (\texttt{benchmark\_results/raw\_gas\_reporter.txt}). All 4 unit and integration tests passed: valid Groth16 proofs pass \texttt{Groth16Verifier.verifyProof} and settle jobs, while tampered outputs or corrupted proof points revert with \texttt{"Invalid Groth16 ZK-SNARK Proof"}.
 
 \begin{table}[htbp]
-\caption{Smart Contract EVM Gas Profiling (Solidity 0.8.24)}
+\caption{Smart Contract EVM Gas Profiling (Solidity 0.8.24, Production Groth16 Verifier)}
 \label{tab:gas}
 \centering
 \begin{tabular}{llrr}
 \toprule
-\textbf{Contract} & \textbf{Method} & \textbf{Avg Gas} & \textbf{\% Block Limit} \\
+\textbf{Contract} & \textbf{Method / Deployment} & \textbf{Avg Gas} & \textbf{\% Block Limit} \\
 \midrule
-ClientGateway   & \texttt{registerAndFundJob}   & 71,863  & 0.12\% \\
+ClientGateway   & \texttt{registerAndFundJob}   & 71,881  & 0.12\% \\
 ClientGateway   & \texttt{releasePayment}       & 36,383  & 0.06\% \\
-JobOrchestrator & \texttt{receiveCrossChainJob} & 192,548 & 0.32\% \\
-JobOrchestrator & \texttt{submitBid} (w/ Quote) & 143,056 & 0.24\% \\
+ClientGateway   & \texttt{setRelayer}           & 46,319  & 0.08\% \\
+JobOrchestrator & \texttt{receiveCrossChainJob} & 192,544 & 0.32\% \\
+JobOrchestrator & \texttt{submitBid} (w/ Quote) & 142,942 & 0.24\% \\
 JobOrchestrator & \texttt{assignWinner}         & 64,378  & 0.11\% \\
 JobOrchestrator & \texttt{provideKey}           & 52,822  & 0.09\% \\
-JobOrchestrator & \texttt{markExecuting}        & 27,270  & 0.05\% \\
-JobOrchestrator & \texttt{submitProof}          & 86,407  & 0.14\% \\
+JobOrchestrator & \texttt{markExecuting}        & 27,336  & 0.05\% \\
+JobOrchestrator & \texttt{submitProof} (Groth16)& 284,914 & 0.47\% \\
 JobOrchestrator & \texttt{releaseStake}         & 31,704  & 0.05\% \\
+\midrule
+ClientGateway   & Contract Deployment           & 823,615   & 1.4\% \\
+Groth16Verifier & Contract Deployment           & 397,781   & 0.7\% \\
+JobOrchestrator & Contract Deployment           & 4,106,469 & 6.8\% \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Scalability Analysis}
-Figure~\ref{fig:scalability} confirms that as worker concurrency scales from 10 to 1,000 nodes, the median job matching latency increases by only 50.8\%, showing effective scalability for high-throughput enterprise AI grids.
-
 \section{Conclusion}
-This paper presented the Post-Quantum, Zero-Trust Decentralized Compute Architecture (PQC-ZTDCA). By combining lattice-based cryptography (ML-KEM-768, ML-DSA-65), confidential computing enclaves (AMD SEV-SNP, Intel TDX), homomorphic co-processing (CKKS), Groth16 zero-knowledge verification, and cross-chain game-theoretic scheduling, PQC-ZTDCA establishes a quantum-resilient, zero-trust compute marketplace for decentralized infrastructure.
+This paper presented and empirically validated the Post-Quantum, Zero-Trust Decentralized Compute Architecture (PQC-ZTDCA). Combining compiled Rust post-quantum cryptography (ML-KEM-768, ML-DSA-65), live AMD SEV-SNP confidential VM hardware attestation (\texttt{/dev/sev-guest}), TenSEAL CKKS homomorphic primitives, SnarkJS Groth16 zero-knowledge verification over Poseidon commitments, and reputation-weighted Ethereum settlement, PQC-ZTDCA provides a reproducible, quantum-resilient blueprint for verifiable off-chain computation.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
