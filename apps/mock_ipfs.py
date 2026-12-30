@@ -78,8 +78,11 @@ class IPFSHandler(BaseHTTPRequestHandler):
         pass # Clean output
 
 def run_mock_ipfs():
-    server = HTTPServer(('127.0.0.1', 5001), IPFSHandler)
-    print("Mock IPFS Node running on http://127.0.0.1:5001")
+    import os
+    host = os.getenv("IPFS_HOST", "0.0.0.0")
+    port = int(os.getenv("IPFS_PORT", "5001"))
+    server = HTTPServer((host, port), IPFSHandler)
+    print(f"IPFS Gateway Node running on http://{host}:{port}")
     server.serve_forever()
 
 if __name__ == '__main__':

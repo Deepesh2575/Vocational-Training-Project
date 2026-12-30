@@ -25,19 +25,23 @@ class DecentralizedComputeClient:
         
     def register_job(self, budget: int, cid: str, min_cpu: int, min_gpu: int, min_ram: int):
         nonce = self.w3.eth.get_transaction_count(self.account.address)
-        
-        tx = self.gateway.functions.registerAndFundJob(
-            cid, min_cpu, min_gpu, min_ram
-        ).build_transaction({
+        gas_price = max(int(self.w3.eth.gas_price * 1.5), self.w3.to_wei('0.05', 'gwei'))
+        fn = self.gateway.functions.registerAndFundJob(cid, min_cpu, min_gpu, min_ram)
+        est_gas = fn.estimate_gas({'from': self.account.address, 'value': budget})
+        tx = fn.build_transaction({
             'from': self.account.address,
             'nonce': nonce,
             'value': budget,
-            'gasPrice': self.w3.eth.gas_price
+            'gas': int(est_gas * 1.3),
+            'gasPrice': gas_price
         })
         
         signed_tx = self.w3.eth.account.sign_transaction(tx, private_key=self.private_key)
         tx_hash = self.w3.eth.send_raw_transaction(signed_tx.raw_transaction)
         receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash)
+        if receipt.status != 1:
+            raise RuntimeError(f"registerAndFundJob reverted: {tx_hash.hex()}")
+        print(f"Funded job on ClientGateway (tx: {tx_hash.hex()})")
         
         logs = self.gateway.events.CrossChainJobFunded().process_receipt(receipt)
         if logs:
@@ -92,13 +96,12 @@ if __name__ == "__main__":
         print("Generating TenSEAL FHE Context and Encrypting Data...")
         import tenseal as ts
         context = ts.context(ts.SCHEME_TYPE.CKKS, poly_modulus_degree=8192, coeff_mod_bit_sizes=[60, 40, 40, 60])
-        context.generate_galois_keys()
         context.global_scale = 2**40
         plain_vector = [10.5, 20.5, 30.5, 40.5]
         enc_vector = ts.ckks_vector(context, plain_vector)
         
         public_context = context.copy()
-        public_context.make_context_public()
+        public_context.make_context_public(generate_galois_keys=False, generate_relin_keys=True)
         serialized_context = public_context.serialize().hex()
         serialized_vector = enc_vector.serialize().hex()
         
@@ -155,16 +158,16 @@ compute()
             print(f"[SUCCESS] Job Funded! Waiting for Relayer to bridge to Orchestrator...")
             import time
             
-            # Wait for Relayer to pick it up and bridge it
-            for _ in range(10):
+            # Wait for Relayer to pick it up and bridge it (Sepolia ~12s block time)
+            for _ in range(45):
                 try:
                     state = client.orchestrator.functions.getJobState(job_id).call()
                     if state == 1:
                         print("Relayer successfully bridged job to Orchestrator!")
                         break
-                except:
+                except Exception:
                     pass
-                time.sleep(1)
+                time.sleep(2)
             
             print("\nWaiting for workers to bid on the job...")
             while True:
@@ -177,17 +180,23 @@ compute()
                     pass
                 time.sleep(3)
             
+            gas_price = max(int(client.w3.eth.gas_price * 1.5), client.w3.to_wei('0.05', 'gwei'))
             print("Assigning the job to the winning worker...")
             nonce = client.w3.eth.get_transaction_count(client.account.address)
-            tx = client.orchestrator.functions.assignWinner(job_id).build_transaction({
+            fn_assign = client.orchestrator.functions.assignWinner(job_id)
+            est_assign = fn_assign.estimate_gas({'from': client.account.address})
+            tx = fn_assign.build_transaction({
                 'from': client.account.address,
                 'nonce': nonce,
-                'gas': 1000000,
-                'gasPrice': client.w3.to_wei('50', 'gwei')
+                'gas': int(est_assign * 1.3),
+                'gasPrice': gas_price
             })
             signed_tx = client.w3.eth.account.sign_transaction(tx, private_key=client.private_key)
             tx_hash = client.w3.eth.send_raw_transaction(signed_tx.raw_transaction)
-            client.w3.eth.wait_for_transaction_receipt(tx_hash)
+            rec_assign = client.w3.eth.wait_for_transaction_receipt(tx_hash)
+            if rec_assign.status != 1:
+                raise RuntimeError(f"assignWinner reverted: {tx_hash.hex()}")
+            print(f"Assigned winner (tx: {tx_hash.hex()})")
             
             # Fetch the assigned worker's public key
             job_info = client.orchestrator.functions.getJob(job_id).call()
@@ -214,15 +223,20 @@ compute()
             
             print("Providing encrypted session key via Smart Contract...")
             nonce = client.w3.eth.get_transaction_count(client.account.address)
-            tx = client.orchestrator.functions.provideKey(job_id, encrypted_session_key_hex).build_transaction({
+            fn_key = client.orchestrator.functions.provideKey(job_id, encrypted_session_key_hex)
+            est_key = fn_key.estimate_gas({'from': client.account.address})
+            tx = fn_key.build_transaction({
                 'from': client.account.address,
                 'nonce': nonce,
-                'gas': 1000000,
-                'gasPrice': client.w3.to_wei('50', 'gwei')
+                'gas': int(est_key * 1.3),
+                'gasPrice': gas_price
             })
             signed_tx = client.w3.eth.account.sign_transaction(tx, private_key=client.private_key)
             tx_hash = client.w3.eth.send_raw_transaction(signed_tx.raw_transaction)
-            client.w3.eth.wait_for_transaction_receipt(tx_hash)
+            rec_key = client.w3.eth.wait_for_transaction_receipt(tx_hash)
+            if rec_key.status != 1:
+                raise RuntimeError(f"provideKey reverted: {tx_hash.hex()}")
+            print(f"Provided encrypted key (tx: {tx_hash.hex()})")
             
             print("Waiting for worker to execute enclave workload and submit proof...")
             start_time = time.time()

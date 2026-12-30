@@ -43,6 +43,24 @@ class ConfidentialWorkerNode:
         # Serialize public keys as hex for the smart contract (kyber_pk:x25519_pk)
         self.public_key_string = f"{self.kyber_pk.hex()}:{self.x25519_pk.hex()}"
 
+    def _send_tx(self, fn, value: int = 0) -> str:
+        nonce = self.w3.eth.get_transaction_count(self.account.address)
+        gas_price = max(int(self.w3.eth.gas_price * 1.5), self.w3.to_wei('0.05', 'gwei'))
+        est_gas = fn.estimate_gas({'from': self.account.address, 'value': value})
+        tx = fn.build_transaction({
+            'from': self.account.address,
+            'nonce': nonce,
+            'gas': int(est_gas * 1.3),
+            'gasPrice': gas_price,
+            'value': value
+        })
+        signed_tx = self.w3.eth.account.sign_transaction(tx, private_key=self.private_key)
+        tx_hash = self.w3.eth.send_raw_transaction(signed_tx.raw_transaction)
+        receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash)
+        if receipt.status != 1:
+            raise RuntimeError(f"Transaction reverted: {tx_hash.hex()}")
+        return tx_hash.hex()
+
     def submit_bid(self, job_id: int):
         print(f"[Worker] Generating TEE Enclave Attestation Quote before bidding...")
         # Bind the worker's post-quantum identity (ML-KEM-768 PK + X25519 PK) into report_data
@@ -51,66 +69,34 @@ class ConfidentialWorkerNode:
         print(f"[Worker] Bound SHA-256(ML-KEM-PK || X25519-PK) into TEE report_data: {user_data.hex()}")
         enclave_quote = self.get_tee_attestation_report(user_data)
         
-        nonce = self.w3.eth.get_transaction_count(self.account.address)
-        tx = self.contract.functions.submitBid(
-            job_id, self.stake, self.cpu, self.gpuVram, self.ram, enclave_quote, self.public_key_string
-        ).build_transaction({
-            'from': self.account.address,
-            'nonce': nonce,
-            'gas': 1000000,
-            'gasPrice': self.w3.to_wei('50', 'gwei'),
-            'value': self.stake
-        })
-        signed_tx = self.w3.eth.account.sign_transaction(tx, private_key=self.private_key)
-        tx_hash = self.w3.eth.send_raw_transaction(signed_tx.raw_transaction)
-        self.w3.eth.wait_for_transaction_receipt(tx_hash)
-        print(f"Bid submitted with Enclave Quote for Job ID {job_id} with stake {self.w3.from_wei(self.stake, 'ether')} ETH.")
+        tx_hex = self._send_tx(
+            self.contract.functions.submitBid(
+                job_id, self.stake, self.cpu, self.gpuVram, self.ram, enclave_quote, self.public_key_string
+            ),
+            value=self.stake
+        )
+        print(f"Bid submitted with Enclave Quote for Job ID {job_id} (tx: {tx_hex}) with stake {self.w3.from_wei(self.stake, 'ether')} ETH.")
 
     def mark_executing(self, job_id: int):
-        nonce = self.w3.eth.get_transaction_count(self.account.address)
-        tx = self.contract.functions.markExecuting(job_id).build_transaction({
-            'from': self.account.address,
-            'nonce': nonce,
-            'gas': 1000000,
-            'gasPrice': self.w3.to_wei('50', 'gwei')
-        })
-        signed_tx = self.w3.eth.account.sign_transaction(tx, private_key=self.private_key)
-        tx_hash = self.w3.eth.send_raw_transaction(signed_tx.raw_transaction)
-        self.w3.eth.wait_for_transaction_receipt(tx_hash)
-        print(f"Marked Job ID {job_id} as Executing.")
+        tx_hex = self._send_tx(self.contract.functions.markExecuting(job_id))
+        print(f"Marked Job ID {job_id} as Executing (tx: {tx_hex}).")
 
     def submit_proof(self, job_id: int, proof_data: dict):
-        nonce = self.w3.eth.get_transaction_count(self.account.address)
-        tx = self.contract.functions.submitProof(
-            job_id,
-            proof_data["a"],
-            proof_data["b"],
-            proof_data["c"],
-            proof_data["inputs"]
-        ).build_transaction({
-            'from': self.account.address,
-            'nonce': nonce,
-            'gas': 1000000,
-            'gasPrice': self.w3.to_wei('50', 'gwei')
-        })
-        signed_tx = self.w3.eth.account.sign_transaction(tx, private_key=self.private_key)
-        tx_hash = self.w3.eth.send_raw_transaction(signed_tx.raw_transaction)
-        self.w3.eth.wait_for_transaction_receipt(tx_hash)
-        print(f"Submitted ZK-SNARK Proof for Job ID {job_id}.")
+        tx_hex = self._send_tx(
+            self.contract.functions.submitProof(
+                job_id,
+                proof_data["a"],
+                proof_data["b"],
+                proof_data["c"],
+                proof_data["inputs"]
+            )
+        )
+        print(f"Submitted ZK-SNARK Proof for Job ID {job_id} (tx: {tx_hex}).")
 
     def reclaim_stake(self, job_id: int):
         print(f"Reclaiming stake for Job ID {job_id}...")
-        nonce = self.w3.eth.get_transaction_count(self.account.address)
-        tx = self.contract.functions.releaseStake(job_id).build_transaction({
-            'from': self.account.address,
-            'nonce': nonce,
-            'gas': 1000000,
-            'gasPrice': self.w3.to_wei('50', 'gwei')
-        })
-        signed_tx = self.w3.eth.account.sign_transaction(tx, private_key=self.private_key)
-        tx_hash = self.w3.eth.send_raw_transaction(signed_tx.raw_transaction)
-        self.w3.eth.wait_for_transaction_receipt(tx_hash)
-        print(f"Successfully reclaimed {self.w3.from_wei(self.stake, 'ether')} ETH stake!")
+        tx_hex = self._send_tx(self.contract.functions.releaseStake(job_id))
+        print(f"Successfully reclaimed {self.w3.from_wei(self.stake, 'ether')} ETH stake (tx: {tx_hex})!")
 
     def simulate_execution(self, job_id: int, cid: str, encrypted_session_key_hex: str):
         print(f"\n--- [TEE Enclave] Executing Job ID {job_id} ---")
@@ -379,6 +365,10 @@ class ConfidentialWorkerNode:
             for job_id in range(100):
                 try:
                     state = self.contract.functions.getJobState(job_id).call()
+                    if state == 0:
+                        job_info = self.contract.functions.getJob(job_id).call()
+                        if job_info[0] == "0x0000000000000000000000000000000000000000":
+                            break
                     
                     if state == 1 and job_id not in processed_jobs: # BiddingOpen
                         print(f"\n[Worker] Found Job {job_id} in BiddingOpen state.")
@@ -395,7 +385,9 @@ class ConfidentialWorkerNode:
                 except Exception as e:
                     # Job ID probably doesn't exist yet, break out of loop
                     if "execution reverted" in str(e) or "out of bounds" in str(e) or type(e) == IndexError:
-                        pass
+                        break
+                    else:
+                        print(f"[Worker] Error scanning job {job_id}: {e}")
                         
             # Check if any processed job was assigned to us
             for job_id in list(processed_jobs):

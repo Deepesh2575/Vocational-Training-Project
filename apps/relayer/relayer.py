@@ -46,21 +46,38 @@ orchestrator = w3.eth.contract(address=orchestrator_addr, abi=orchestrator_abi)
 print(f"Starting Cross-Chain Relayer as {RELAYER_ADDRESS}...")
 print(f"Listening to ClientGateway ({client_gateway.address}) and JobOrchestrator ({orchestrator.address})...")
 
+def _send_tx(fn):
+    nonce = w3.eth.get_transaction_count(RELAYER_ADDRESS)
+    gas_price = max(int(w3.eth.gas_price * 1.5), w3.to_wei('0.05', 'gwei'))
+    est_gas = fn.estimate_gas({'from': RELAYER_ADDRESS})
+    tx = fn.build_transaction({
+        'from': RELAYER_ADDRESS,
+        'nonce': nonce,
+        'gas': int(est_gas * 1.3),
+        'gasPrice': gas_price
+    })
+    signed_tx = w3.eth.account.sign_transaction(tx, private_key=RELAYER_PRIVATE_KEY)
+    tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
+    receipt = w3.eth.wait_for_transaction_receipt(tx_hash)
+    if receipt.status != 1:
+        raise RuntimeError(f"Transaction reverted: {tx_hash.hex()}")
+    return tx_hash.hex()
+
 def process_funded_events(last_block):
     current_block = w3.eth.block_number
     if current_block < last_block:
         return current_block
+    to_block = min(current_block, last_block + 9)
 
     try:
-        events = client_gateway.events.CrossChainJobFunded.get_logs(from_block=last_block, to_block=current_block)
+        events = client_gateway.events.CrossChainJobFunded.get_logs(from_block=last_block, to_block=to_block)
     except Exception:
-        events = client_gateway.events.CrossChainJobFunded.create_filter(from_block=last_block, to_block=current_block).get_all_entries()
+        events = client_gateway.events.CrossChainJobFunded.create_filter(from_block=last_block, to_block=to_block).get_all_entries()
     for event in events:
         args = event['args']
         print(f"\n[Relayer] Detected CrossChainJobFunded! JobID: {args['jobId']}, Budget: {args['budget']}")
         print(f"[Relayer] Relaying to JobOrchestrator (Logical Chain B)...")
-        
-        tx = orchestrator.functions.receiveCrossChainJob(
+        tx_hex = _send_tx(orchestrator.functions.receiveCrossChainJob(
             args['jobId'],
             args['client'],
             args['budget'],
@@ -68,48 +85,32 @@ def process_funded_events(last_block):
             args['minCpu'],
             args['minGpuVram'],
             args['minRam']
-        ).build_transaction({
-            'from': RELAYER_ADDRESS,
-            'nonce': w3.eth.get_transaction_count(RELAYER_ADDRESS),
-            'gas': 500000,
-            'gasPrice': w3.eth.gas_price
-        })
-        signed_tx = w3.eth.account.sign_transaction(tx, private_key=RELAYER_PRIVATE_KEY)
-        tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
-        w3.eth.wait_for_transaction_receipt(tx_hash)
-        print(f"[Relayer] Job {args['jobId']} successfully bridged to Chain B!")
+        ))
+        print(f"[Relayer] Job {args['jobId']} successfully bridged to Chain B! (tx: {tx_hex})")
 
-    return current_block + 1
+    return to_block + 1
 
 def process_completed_events(last_block):
     current_block = w3.eth.block_number
     if current_block < last_block:
         return current_block
+    to_block = min(current_block, last_block + 9)
 
     try:
-        events = orchestrator.events.CrossChainJobCompleted.get_logs(from_block=last_block, to_block=current_block)
+        events = orchestrator.events.CrossChainJobCompleted.get_logs(from_block=last_block, to_block=to_block)
     except Exception:
-        events = orchestrator.events.CrossChainJobCompleted.create_filter(from_block=last_block, to_block=current_block).get_all_entries()
+        events = orchestrator.events.CrossChainJobCompleted.create_filter(from_block=last_block, to_block=to_block).get_all_entries()
     for event in events:
         args = event['args']
         print(f"\n[Relayer] Detected CrossChainJobCompleted! JobID: {args['jobId']}, Worker: {args['worker']}")
         print(f"[Relayer] Triggering escrow payout on ClientGateway (Logical Chain A)...")
-        
-        tx = client_gateway.functions.releasePayment(
+        tx_hex = _send_tx(client_gateway.functions.releasePayment(
             args['jobId'],
             args['worker']
-        ).build_transaction({
-            'from': RELAYER_ADDRESS,
-            'nonce': w3.eth.get_transaction_count(RELAYER_ADDRESS),
-            'gas': 500000,
-            'gasPrice': w3.eth.gas_price
-        })
-        signed_tx = w3.eth.account.sign_transaction(tx, private_key=RELAYER_PRIVATE_KEY)
-        tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
-        w3.eth.wait_for_transaction_receipt(tx_hash)
-        print(f"[Relayer] Payment released to Worker {args['worker']} on Chain A!")
+        ))
+        print(f"[Relayer] Payment released to Worker {args['worker']} on Chain A! (tx: {tx_hex})")
 
-    return current_block + 1
+    return to_block + 1
 
 last_block_a = w3.eth.block_number
 last_block_b = w3.eth.block_number
@@ -120,4 +121,4 @@ while True:
         last_block_b = process_completed_events(last_block_b)
     except Exception as e:
         print(f"[Error] {e}")
-    time.sleep(2)
+    time.sleep(4)
